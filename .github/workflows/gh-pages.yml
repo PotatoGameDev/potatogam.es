@@ -3,21 +3,46 @@ on:
   push:
     branches:
       - main
+
+env:
+  # While 'true', only the "temporarily unavailable" page in ./maintenance is
+  # deployed and the rest of the site is not published at all.
+  # Set to 'false' and push to bring the full site back.
+  MAINTENANCE_MODE: 'true'
+
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
+
       - name: Install Node
+        if: env.MAINTENANCE_MODE != 'true'
         uses: actions/setup-node@v3
         with:
           node-version: '24'
-      - run: npm ci
-      - run: npm run build
+      - if: env.MAINTENANCE_MODE != 'true'
+        run: npm ci
+      - if: env.MAINTENANCE_MODE != 'true'
+        run: npm run build
       - name: Deploy to GitHub Pages
+        if: env.MAINTENANCE_MODE != 'true'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./_site
-          cname: potatogam.es 
+          cname: potatogam.es
 
+      # Maintenance: every URL serves the banner (unknown paths via 404.html).
+      # force_orphan wipes the old site from the gh-pages branch history too.
+      - name: Prepare maintenance page
+        if: env.MAINTENANCE_MODE == 'true'
+        run: cp maintenance/index.html maintenance/404.html
+      - name: Deploy maintenance page
+        if: env.MAINTENANCE_MODE == 'true'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./maintenance
+          cname: potatogam.es
+          force_orphan: true
